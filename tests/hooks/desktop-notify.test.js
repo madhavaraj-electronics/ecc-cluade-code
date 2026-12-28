@@ -4,7 +4,7 @@
 const assert = require('assert');
 const { spawnSync } = require('child_process');
 
-const { quotePowerShellString } = require('../../scripts/hooks/desktop-notify');
+const { extractSummary, quotePowerShellString } = require('../../scripts/hooks/desktop-notify');
 
 function test(name, fn) {
   try {
@@ -49,6 +49,41 @@ function runTests() {
       quotePowerShellString('\u2018\u2019\u201A\u201B'),
       "'\u2018\u2018\u2019\u2019\u201A\u201A\u201B\u201B'"
     );
+  }) ? passed++ : failed++);
+
+  (test('extractSummary skips lines that are only markup tags', () => {
+    assert.strictEqual(extractSummary('<summary>\nBuilt the feature.\n</summary>'), 'Built the feature.');
+    assert.strictEqual(extractSummary('<summary>Inline text.</summary>'), 'Inline text.');
+    assert.strictEqual(extractSummary('<summary>\n</summary>'), 'Done');
+  }) ? passed++ : failed++);
+
+  (test('skips bare markup tags in background summarizer messages', () => {
+    assert.strictEqual(
+      extractSummary('<summary>\nBuilt JWT authentication ...\n</summary>'),
+      'Built JWT authentication ...'
+    );
+    assert.strictEqual(extractSummary('<summary>'), 'Done');
+    assert.strictEqual(extractSummary('</summary>\nActual result'), 'Actual result');
+    assert.strictEqual(extractSummary('Normal response'), 'Normal response');
+  }) ? passed++ : failed++);
+
+  (test('extractSummary preserves angle brackets in inline code', () => {
+    assert.strictEqual(
+      extractSummary('Fixed `Promise<void>` return types'),
+      'Fixed `Promise<void>` return types'
+    );
+    assert.strictEqual(
+      extractSummary('<summary>Use `List<string>` for names.</summary>'),
+      'Use `List<string>` for names.'
+    );
+  }) ? passed++ : failed++);
+
+  (test('extractSummary leaves ordinary text and comparisons unchanged', () => {
+    assert.strictEqual(extractSummary('\n  Plain line  \nSecond'), 'Plain line');
+    assert.strictEqual(extractSummary('Fixed: a < b && c > d'), 'Fixed: a < b && c > d');
+    assert.strictEqual(extractSummary(''), 'Done');
+    assert.strictEqual(extractSummary(undefined), 'Done');
+    assert.strictEqual(extractSummary('x'.repeat(150)), `${'x'.repeat(100)}...`);
   }) ? passed++ : failed++);
 
   const ps = findPowerShell();

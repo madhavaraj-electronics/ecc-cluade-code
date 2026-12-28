@@ -76,6 +76,63 @@ try {
     assert.ok(calls <= 35, `parsed ${calls} records for a 25-turn summary`);
   });
 
+  test('does not spend turns on copies of API requests', () => {
+    const lines = Array.from({ length: 30 }, (_, index) => [
+      user(`turn ${index}`),
+      JSON.stringify({ type: 'api-request-blob', message: {
+        role: 'user', content: [{ type: 'text', text: `turn ${index}` }]
+      } })
+    ]).flat();
+    const { result } = extractWithParseCount(transcript(lines));
+    assert.strictEqual(result, Array.from({ length: 25 }, (_, index) =>
+      `**User:** turn ${5 + index}`).join('\n\n'));
+  });
+
+  test('keeps the typed slash command and excludes its expanded body', () => {
+    const wrapper = JSON.stringify({ type: 'user', uuid: 'u1', promptId: 'p1', message: { role: 'user', content: [
+      '<command-message>plan</command-message>',
+      '<command-name>/plan</command-name>',
+      '<command-args>add rate limiting</command-args>',
+    ].join('\n') } });
+    const body = JSON.stringify({ type: 'user', isMeta: true, uuid: 'u2', parentUuid: 'u1', promptId: 'p1', message: {
+      role: 'user', content: [{ type: 'text', text: '# /plan\n\nRestate requirements and assess risks.' }],
+    } });
+    const genuineMeta = JSON.stringify({ type: 'user', isMeta: true, uuid: 'u3', parentUuid: 'u1', promptId: 'p2', message: {
+      role: 'user', content: [{ type: 'text', text: 'Channel prompt' }],
+    } });
+    const { result } = extractWithParseCount(transcript([wrapper, body, genuineMeta]));
+    assert.strictEqual(result, '**User:** /plan add rate limiting\n\n**User:** Channel prompt');
+
+    const later = Array.from({ length: 24 }, (_, index) => user(`later ${index}`));
+    const boundary = extractWithParseCount(transcript([wrapper, body, ...later]));
+    assert.strictEqual(boundary.result, ['**User:** /plan add rate limiting', ...Array.from({ length: 24 }, (_, index) =>
+      `**User:** later ${index}`)].join('\n\n'));
+    assert.ok(boundary.calls <= 30, `parsed ${boundary.calls} records across the command boundary`);
+  });
+
+  test('bounds history when unmatched metadata falls outside the recent window', () => {
+    const wrapper = JSON.stringify({ type: 'user', uuid: 'u1', promptId: 'p1', message: { role: 'user', content: [
+      '<command-message>plan</command-message>',
+      '<command-name>/plan</command-name>',
+      '<command-args>add rate limiting</command-args>',
+    ].join('\n') } });
+    const body = JSON.stringify({ type: 'user', isMeta: true, uuid: 'u2', parentUuid: 'u1', promptId: 'p1', message: {
+      role: 'user', content: [{ type: 'text', text: '# /plan\n\nRestate requirements and assess risks.' }],
+    } });
+    const genuineMeta = JSON.stringify({ type: 'user', isMeta: true, uuid: 'u3', parentUuid: 'u1', promptId: 'p2', message: {
+      role: 'user', content: [{ type: 'text', text: 'Channel prompt' }],
+    } });
+    const lines = [
+      ...Array.from({ length: 1000 }, (_, index) => user(`old ${index}`)),
+      wrapper, body, genuineMeta,
+      ...Array.from({ length: 24 }, (_, index) => user(`later ${index}`)),
+    ];
+    const { result, calls } = extractWithParseCount(transcript(lines));
+    assert.strictEqual(result, ['**User:** Channel prompt', ...Array.from({ length: 24 }, (_, index) =>
+      `**User:** later ${index}`)].join('\n\n'));
+    assert.ok(calls <= 40, `parsed ${calls} records with unmatched metadata`);
+  });
+
   test('preserves chronological role order and the limit across a dual-role record', () => {
     const lines = [
       ...Array.from({ length: 1000 }, (_, index) => user(`old ${index}`)),

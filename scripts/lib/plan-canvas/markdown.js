@@ -156,7 +156,7 @@ function cellAlign(spec) {
 }
 
 function openListItem(text) {
-  const task = text.match(/^\[([ xX])\]\s+(.*)$/);
+  const task = text.match(/^\[([ xX])\]\s+(.*)$/s);
   if (task) {
     const checked = task[1].trim() ? ' checked' : '';
     return '<li class="task"><input type="checkbox" disabled' + checked + '> ' +
@@ -312,9 +312,17 @@ function renderBlocks(text, ids) {
     if (LIST_ITEM_RE.test(line)) {
       const items = [];
       while (i < lines.length) {
+        if (lines[i].includes('|') && isAlignmentRow(lines[i + 1] || '')) break;
         const m = lines[i].match(LIST_ITEM_RE);
-        if (!m) break;
-        items.push({ indent: m[1].length, marker: m[2], text: m[3] });
+        if (m) {
+          items.push({ indent: m[1].length, marker: m[2], text: m[3] });
+        } else if (lines[i].trim() && !startsBlock(lines[i], lines[i + 1])) {
+          // A plain line continues the item above it, as in a wrapped paragraph.
+          const last = items.pop();
+          items.push({ ...last, text: last.text + '\n' + lines[i].trimStart() });
+        } else {
+          break;
+        }
         i += 1;
       }
       // An outdent below the first item's indentation ends that list. Render

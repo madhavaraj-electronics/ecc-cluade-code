@@ -442,6 +442,41 @@ function runTests() {
     );
   })) passed++; else failed++;
 
+  if (test('link and image targets can have a title and parentheses', () => {
+    assert.strictEqual(
+      renderMarkdown('[Docs](https://example.com/a "The \'docs\'")'),
+      '<p><a href="https://example.com/a" title="The &#39;docs&#39;" target="_blank" rel="noopener">Docs</a></p>'
+    );
+    assert.strictEqual(renderMarkdown("![flow](flow.png 'Data flow')"), '<p><img src="flow.png" alt="flow" title="Data flow"></p>');
+    assert.strictEqual(
+      renderMarkdown('see [set](https://en.wikipedia.org/wiki/Set_(mathematics)).'),
+      '<p>see <a href="https://en.wikipedia.org/wiki/Set_(mathematics)" target="_blank" rel="noopener">set</a>.</p>'
+    );
+    assert.strictEqual(renderMarkdown('[x](javascript:alert(1) "t")'), '<p>x</p>');
+  })) passed++; else failed++;
+
+  if (test('a link or image title is plain text', () => {
+    for (const title of ['See section 2)', 'Release (draft', 'Run `build` twice', 'an ![x](y.png) *here*']) {
+      assert.strictEqual(
+        renderMarkdown(`[Docs](https://example.com/a "${title}") end`),
+        `<p><a href="https://example.com/a" title="${title}" target="_blank" rel="noopener">Docs</a> end</p>`
+      );
+      assert.strictEqual(renderMarkdown(`![a](b.png "${title}")`), `<p><img src="b.png" alt="a" title="${title}"></p>`);
+    }
+    assert.match(renderMarkdown('[a](b.md "Use \\"quoted\\" text")'), /href="b\.md" title="Use &quot;quoted&quot; text"/);
+    assert.match(renderMarkdown('![a](b.png "Use \\"quoted\\" text")'), /src="b\.png" alt="a" title="Use &quot;quoted&quot; text"/);
+    assert.strictEqual(
+      renderMarkdown('[a](b.png "x") and [c](d.png "y")'),
+      '<p><a href="b.png" title="x">a</a> and <a href="d.png" title="y">c</a></p>'
+    );
+  })) passed++; else failed++;
+
+  if (test('a long run of spaces in a link target is read quickly', () => {
+    const started = performance.now();
+    renderMarkdown('[x](' + ' '.repeat(100000) + ')');
+    assert.ok(performance.now() - started < 1000);
+  })) passed++; else failed++;
+
   if (test('mailto link allowed without target/rel', () => {
     assert.strictEqual(
       renderMarkdown('[mail](mailto:team@example.com)'),

@@ -104,6 +104,14 @@ function createGitRunner(repoRoot, runImpl = defaultRunImpl) {
       return succeeds(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]);
     },
 
+    // Short revision names can resolve to tags before branches. Pin the base
+    // once per report, keeping explicit refs and other revision expressions usable.
+    resolveBase(base) {
+      if (base.startsWith('refs/')) return base;
+      return stdoutOf(['show-ref', '--verify', '--hash', `refs/heads/${base}`]) ||
+        stdoutOf(['show-ref', '--verify', '--hash', `refs/remotes/${base}`]) || base;
+    },
+
     // Git 2.36+ NUL-delimited porcelain preserves whitespace within paths.
     listWorktrees() {
       const result = run(['worktree', 'list', '--porcelain', '-z']);
@@ -161,6 +169,12 @@ function createGitRunner(repoRoot, runImpl = defaultRunImpl) {
         return null;
       }
       return { behind: Number(match[1]), ahead: Number(match[2]) };
+    },
+
+    headMatches(worktreePath, expectedHead) {
+      if (!expectedHead) return false;
+      const result = runImpl(['rev-parse', '--verify', 'HEAD'], { cwd: worktreePath });
+      return result.status === 0 && (result.stdout || '').trim() === expectedHead;
     },
 
     // Last commit time (epoch ms) on a branch.
